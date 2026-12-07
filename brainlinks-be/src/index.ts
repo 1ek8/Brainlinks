@@ -7,10 +7,8 @@ import dotenv from "dotenv";
 import { JWT_PASSWORD, PORT } from "./config.js"
 import { hashgen } from "./hashgen.js"
 import { z } from "zod"
-import { initEmbeddingModel } from "./services/embeddings.js";
-import { querySimilarVectors } from "./config/pinecone.js";
-import { deleteFromPinecone } from "./config/pinecone.js";
-import { openRouter } from "./services/embeddings.js";
+import { initEmbeddingModel, llmClient, CHAT_MODELS, USING_OPENCODE_GO } from "./services/embeddings.js";
+import { querySimilarVectors, deleteFromPinecone } from "./config/pinecone.js";
 import { processAndEmbedContent } from "./services/contentProcessor.js";
 import { asyncHandler, errorHandler, notFound } from "./asyncHandler.js";
 
@@ -449,17 +447,13 @@ app.post("/api/v1/chat", userMiddleware, chatLimiter, asyncHandler(async (req: R
             `Title: ${c.title}\nType: ${c.type}\nLink: ${c.link || 'N/A'}\nContent: ${c.textContent || 'N/A'}`
         ).join("\n\n---\n\n");
 
-        // 5. Ask OpenRouter to answer using ONLY the context
-        const MODELS = [
-            "nvidia/nemotron-3-super-120b-a12b:free",
-            "google/gemma-4-26b-a4b-it:free",
-            "google/gemma-4-31b-it:free"
-        ];
+        // 5. Ask the configured LLM provider to answer using ONLY the context.
+        // OpenCode Go is preferred; the model list is chosen in embeddings.ts.
         let answer: string | null = null;
         let lastError: any = null;
-        for (const model of MODELS) {
+        for (const model of CHAT_MODELS) {
             try {
-                const completion = await openRouter.chat.completions.create({
+                const completion = await llmClient.chat.completions.create({
                     model,
                     messages: [
                         { 
@@ -467,13 +461,20 @@ app.post("/api/v1/chat", userMiddleware, chatLimiter, asyncHandler(async (req: R
                             content: "You are an AI assistant for the 'Brainlinks' app. Answer the user's question using ONLY the provided context from their saved notes. If the answer is not in the context, say 'I cannot answer this based on your current brain state.'\n\nContext:\n" + contextString 
                         },
                         { role: "user", content: query }
-                    ]
+                    ],
+                    max_tokens: 800,
+                    ...(USING_OPENCODE_GO ? { reasoning_effort: "low" as const } : {}),
                 });
                 answer = completion.choices[0].message.content;
-                break;
+                if (answer) break;
+                console.error(`Chat model ${model} returned an empty answer`);
             } catch (e: any) {
                 lastError = e;
-                console.error(`Chat model ${model} failed:`, e.error || e.message);
+                console.error(
+                    `Chat model ${model} failed:`,
+                    e?.status,
+                    e?.error?.message || e?.message
+                );
             }
         }
         if (!answer) {
@@ -484,7 +485,12 @@ app.post("/api/v1/chat", userMiddleware, chatLimiter, asyncHandler(async (req: R
 
     } catch (error) {
         console.error("Chat error:", error);
-        res.status(500).json({ message: "Failed to generate answer" });
+        // Every model in the fallback chain failed (or retrieval did). Say so
+        // honestly and use 503, so the client can tell a transient provider
+        // outage apart from a bug in the request.
+        res.status(503).json({
+            message: "The AI provider is unavailable right now. Please try again in a minute."
+        });
     }
 }));
 

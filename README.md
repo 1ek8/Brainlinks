@@ -6,7 +6,7 @@ This monorepo has two apps:
 
 | Path | Stack | Purpose |
 |---|---|---|
-| `brainlinks-be` | Express + TypeScript, MongoDB Atlas, Pinecone, OpenRouter, Puppeteer | REST API + background embedding pipeline |
+| `brainlinks-be` | Express + TypeScript, MongoDB Atlas, Pinecone, OpenCode Go | REST API + background embedding pipeline |
 | `brainlinks-fe` | React + Vite + TypeScript + Tailwind | SPA (auth, dashboard, chat, share view) |
 
 ---
@@ -19,7 +19,7 @@ Browser (SPA)
    ▼
 Express API (Cloud Run) ──┬── MongoDB Atlas   (notes, users, share hashes)
                           ├── Pinecone        (384-dim vectors per note)
-                          └── OpenRouter      (LLM for the "Ask your Brain" chat)
+                          └── OpenCode Go     (LLM for the "Ask your Brain" chat)
 ```
 
 Notes are never just stored: when you add content, the backend asynchronously
@@ -40,9 +40,9 @@ namespaced by `userId` so every user searches *their* brain only.
 **Why (why `res.data.content`):** the search endpoint returns `{ content: [...] }` (an object, not a bare array). The UI reads `res.data?.content`, else results would never render. The dashboard `useContent()` hook does the same for the full list and exposes `refresh()` so add/delete immediately re-render — no manual reload.
 
 ### 3. "Ask your Brain" (RAG chat)
-**How:** `ChatModal` POSTs a question to `POST /api/v1/chat`. The backend embeds the question → pulls the 5 most relevant notes from Pinecone → asks OpenRouter to answer **using only that context**, with a fallback chain of free models.
+**How:** `ChatModal` POSTs a question to `POST /api/v1/chat`. The backend embeds the question → pulls the 5 most relevant notes from Pinecone → asks OpenCode Go to answer **using only that context**, with a fallback chain of cheap models.
 **Why:** grounding the LLM in the retrieved notes (retrieval-augmented generation) lets the assistant answer from *your* saved knowledge instead of general training data — and say "I cannot answer this based on your current brain state" when it isn't there.
-**Why the model list:** the original `meta-llama/llama-3-8b-instruct:free` was discontinued (HTTP 404 "no endpoints"), which silently broke every chat call. The fix tries models in order (`nvidia/nemotron-3-super-120b-a12b:free` → `google/gemma-4-26b-a4b-it:free` → `google/gemma-4-31b-it:free`) and takes the first usable answer.
+**Why the model list:** the original OpenRouter free models were discontinued or rate-limited (404 "no endpoints", 429 "provider returned error"), which broke every chat call. The chat now tries `deepseek-v4.1-flash` → `claude-haiku-5-5` → `gpt-6-luna` → `glm-5.3-flash` on OpenCode Go and takes the first usable answer. `OPENROUTER_API_KEY` remains as a fallback provider for environments without `OPENCODE_API_KEY`.
 
 ### 4. Share your brain
 **How:** "Share brain" opens `ShareModal.tsx`, which first calls `GET /api/v1/brain/share` to prefill the current link if sharing is already on (no re-typing). Enabling calls `POST /api/v1/brain/share {share:true}` → returns (or reuses) a 10-char hash → UI shows `${origin}/brain/<hash>`. Anyone visiting that URL opens the public `SharedBrain` page which calls `GET /api/v1/brain/:shareLink` (no auth) and renders the notes read-only. "Disable sharing" sends `{share:false}`, deleting the hash so the link dies.
@@ -90,7 +90,7 @@ Auth: pass the JWT returned by signin in the `Authorization` header (bare token,
 ## Run locally
 
 ```bash
-# Backend (needs MONGO_URL, JWT_PASSWORD, PINECONE_*, OPENROUTER_API_KEY in brainlinks-be/.env)
+# Backend (needs MONGO_URL, JWT_PASSWORD, PINECONE_*, OPENCODE_API_KEY in brainlinks-be/.env)
 cd brainlinks-be && npm run build && npm start   # :3005
 
 # Frontend (falls back to http://localhost:3005, or set VITE_BACKEND_URL)
