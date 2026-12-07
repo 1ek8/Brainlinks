@@ -439,12 +439,16 @@ app.post("/api/v1/chat", userMiddleware, chatLimiter, asyncHandler(async (req: R
         const searchResults = await querySimilarVectors(queryEmbedding, userId, 5);
         const matchedIds = searchResults.matches.map((match: any) => match.id);
 
-        // 3. Fetch the full content from MongoDB
-        const content = await ContentModel.find({ _id: { $in: matchedIds } });
+        // 3. Fetch the full content from MongoDB. YouTube/Twitter notes keep
+        // their scraped transcript in a select:false field, so opt in here.
+        const content = await ContentModel.find({
+            _id: { $in: matchedIds },
+            userId
+        }).select("+scrapedContext");
 
         // 4. Construct the context string
         const contextString = content.map(c => 
-            `Title: ${c.title}\nType: ${c.type}\nLink: ${c.link || 'N/A'}\nContent: ${c.textContent || 'N/A'}`
+            `Title: ${c.title}\nType: ${c.type}\nLink: ${c.link || 'N/A'}\nNote: ${c.textContent || 'N/A'}\nScraped Content: ${c.scrapedContext || 'N/A'}`
         ).join("\n\n---\n\n");
 
         // 5. Ask the configured LLM provider to answer using ONLY the context.

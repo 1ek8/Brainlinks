@@ -39,6 +39,16 @@ export async function processAndEmbedContent(contentDoc: any) {
             Scraped Content: ${scrapedContext}
         `.trim();
 
+        // Persist the scraped text so chat can ground its answer in it later.
+        // The embedding used it, but only the vector was stored, so RAG saw
+        // just the title/link for YouTube and Twitter notes. updateOne is a
+        // no-op if the note was deleted while scraping, unlike doc.save(),
+        // which would re-insert the document.
+        await ContentModel.updateOne(
+            { _id: contentDoc._id, userId: contentDoc.userId },
+            { $set: { scrapedContext } }
+        );
+
         // Generate Embedding
         const getEmbedding = await initEmbeddingModel();
         const output = await getEmbedding(combinedText, { pooling: 'mean', normalize: true });

@@ -15,6 +15,10 @@ const contentSchema = new Schema ({
     link: { type: String, required: false},
     textContent: { type:String, required: false},
     type: String,
+    // Transcript/tweet text fetched at ingest. Kept out of normal queries
+    // (select: false) because it can be several KB per note; chat opts in with
+    // .select("+scrapedContext") when it builds the RAG context.
+    scrapedContext: { type: String, required: false, select: false },
     tags: [{ type: mongoose.Types.ObjectId, ref: 'Tag' }],
     userId: {type: mongoose.Types.ObjectId, ref: 'User', required: true}
 })
