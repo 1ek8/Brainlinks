@@ -81,31 +81,34 @@ export function Dashboard() {
           </div>
         )}
 
-        <div className='flex flex-wrap gap-4'>
-          {loading ? (
-            <div className="p-4 text-gray-500">Loading your brain…</div>
-          ) : error && contents.length === 0 ? (
-            <div className="p-4 flex items-center gap-3">
-              <span className="text-red-500">Failed to load your notes.</span>
-              <Button onClick={refresh} size="md" variant="secondary" text="Retry" />
-            </div>
-          ) : filteredContents.length === 0 ? (
-            <div className="p-4 text-gray-500">{filter ? `No ${filter} notes yet.` : 'No notes yet. Click "Add Content" to get started.'}</div>
-          ) : (
-            filteredContents.map(({ _id, type, link, title, textContent, tags }) => <Card
-              key={_id}
-              id={`card-${_id}`}
-              title={title}
-              type={type}
-              link={link}
-              textContent={textContent}
-              tags={tags}
-              highlighted={highlightedId === _id}
-              onDelete={() => deleteContent(_id)}
-              onEdit={() => { setEditing(contents.find(c => c._id === _id) ?? null); setModalOpen(true); }}
-            />)
-          )}
-        </div>
+        {loading ? (
+          <div className="p-4 text-gray-500">Loading your brain…</div>
+        ) : error && contents.length === 0 ? (
+          <div className="p-4 flex items-center gap-3">
+            <span className="text-red-500">Failed to load your notes.</span>
+            <Button onClick={refresh} size="md" variant="secondary" text="Retry" />
+          </div>
+        ) : filteredContents.length === 0 ? (
+          <div className="p-4 text-gray-500">{filter ? `No ${filter} notes yet.` : 'No notes yet. Click "Add Content" to get started.'}</div>
+        ) : (
+          <div className='columns-1 md:columns-2 xl:columns-3 gap-4'>
+            {filteredContents.map(({ _id, type, link, title, textContent, tags }) => (
+              <div key={_id} className="mb-4 break-inside-avoid">
+                <Card
+                  id={`card-${_id}`}
+                  title={title}
+                  type={type}
+                  link={link}
+                  textContent={textContent}
+                  tags={tags}
+                  highlighted={highlightedId === _id}
+                  onDelete={() => deleteContent(_id)}
+                  onEdit={() => { setEditing(contents.find(c => c._id === _id) ?? null); setModalOpen(true); }}
+                />
+              </div>
+            ))}
+          </div>
+        )}
 
       </div>
     </>

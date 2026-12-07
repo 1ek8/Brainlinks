@@ -26,7 +26,7 @@ export const Card = ({id, title, link, type, textContent, tags, highlighted, onD
     const embedUrl = convertToEmbedUrl(link);
 
     return <div id={id}> 
-        <span className={`p-4 bg-white rounded-md shadow-md border-slate-200 border-1 block max-w-96 min-h-60 min-w-72 transition-shadow ${highlighted ? "ring-2 ring-purple-500 shadow-purple-100" : ""}`}>
+        <span className={`p-4 bg-white rounded-md shadow-md border-slate-200 border-1 block w-full min-h-60 transition-shadow ${highlighted ? "ring-2 ring-purple-500 shadow-purple-100" : ""}`}>
             <div className = "flex justify-between">
                 <div className = "flex items-center font-medium">
                     {title}
