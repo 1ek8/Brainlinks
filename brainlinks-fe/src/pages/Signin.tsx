@@ -52,7 +52,7 @@ export function Signin() {
             </div>
             {error && <p className="text-sm text-red-500 text-center px-2 mt-1">{error}</p>}
             <div className="flex justify-center mt-2">
-                <Button onClick={signin} size="md" fullWidth = {true} variant="primary" text="Sign in" loading={loading} />
+                <Button onClick={signin} size="md" fullWidth = {true} variant="primary" text="Sign in" loadingText="Signing in…" loading={loading} />
             </div>
             <p className="text-center text-xs text-gray-500 mt-3">
                 Don't have an account? <a href="/signup" className="text-purple-600 hover:underline">Sign up</a>
