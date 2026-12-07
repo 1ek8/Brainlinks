@@ -52,7 +52,7 @@ export function ChatModal({ query, onClose }: ChatModalProps) {
         <div className="w-screen h-screen bg-black/70 fixed top-0 left-0 flex items-center justify-center z-50 backdrop-blur-sm">
             <div className="relative bg-white w-full max-w-2xl h-[500px] max-h-[80vh] rounded-xl p-6 flex flex-col shadow-2xl m-4">
                 <div className="flex justify-between items-center mb-4 border-b pb-4">
-                    <h2 className="text-xl font-semibold text-purple-600">✨ Ask your Brain</h2>
+                    <h2 className="text-xl font-display font-semibold tracking-tight text-purple-600">✨ Ask your Brain</h2>
                     <div onClick={onClose} className="cursor-pointer p-1 hover:bg-gray-100 rounded-full transition-colors">
                         <CrossIcon />
                     </div>

@@ -22,7 +22,7 @@ export function Sidebar({activeType, onSelectType}: SidebarProps) {
     }
 
     return <div className="h-screen w-60 border-r-3 border-purple-100 bg-white fixed left-0 top-0 p-2 pt-4 flex flex-col">
-        <div className="text-3xl flex items-center pb-4 ml-3 my-4">Brainlinks    {<BrainLinksIcon/>} </div>
+        <div className="text-3xl flex items-center pb-4 ml-3 my-4 font-display tracking-tight">Brainlinks    {<BrainLinksIcon/>} </div>
 
         <SideBarItem icon = {AllIcon} text = "All" active={activeType === null} onClick={() => onSelectType(null)} />
         <SideBarItem icon = {<TwitterIcon />} text = "Twitter" active={activeType === "twitter"} onClick={() => onSelectType("twitter")} />
@@ -30,7 +30,7 @@ export function Sidebar({activeType, onSelectType}: SidebarProps) {
         <SideBarItem icon = {TextIcon} text = "Text" active={activeType === "text"} onClick={() => onSelectType("text")} />
 
         <div className="mt-auto">
-            <button onClick={logout} className="w-full inline-flex p-2 items-center justify-center gap-2 rounded-md text-[17px] font-[420] my-1 text-red-600 hover:bg-red-50 hover:text-red-700 cursor-pointer">
+            <button onClick={logout} className="w-full inline-flex p-2 items-center justify-center gap-2 rounded-md text-[17px] font-medium my-1 text-red-600 hover:bg-red-50 hover:text-red-700 cursor-pointer">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="size-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m-3 0 3-3m0 0-3-3m3 3H3" /></svg>
                 Logout
             </button>

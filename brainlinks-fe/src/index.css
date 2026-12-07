@@ -4,6 +4,8 @@
 /* @config "../tailwind.config.js" */
 
 @theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --color-purple-100: #E0E7Fe;
   --color-purple-200: #3E38A7;
   --color-purple-600: #5046E4;
@@ -12,5 +14,9 @@
   --color-gray-600: #95989C;
   --color-BluePurple: #703BE7;
 } 
+
+html {
+  font-family: var(--font-sans);
+}
 
 

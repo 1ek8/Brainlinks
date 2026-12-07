@@ -1,5 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import axios from 'axios'
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import './index.css'
 import App from './App.tsx'
 
