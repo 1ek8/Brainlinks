@@ -291,16 +291,30 @@ app.get("/api/v1/content/search", userMiddleware, asyncHandler(async (req: Reque
         const output = await getEmbedding(query, { pooling: 'mean', normalize: true });
         const queryEmbedding = Array.from(output.data) as number[];
 
-        // Query Pinecone for top 5 matches
+        // Query Pinecone for top 5 matches. Drop weak matches instead of
+        // padding the list: with fewer notes than topK, every query would
+        // otherwise "match" the whole brain.
         const searchResults = await querySimilarVectors(queryEmbedding, userId, 5);
-        
-        const matchedIds = searchResults.matches.map((match: any) => match.id);
+        const SEMANTIC_SCORE_FLOOR = 0.3;
+
+        const matchedIds = (searchResults.matches ?? [])
+            .filter((match: any) => (match.score ?? 0) >= SEMANTIC_SCORE_FLOOR)
+            .map((match: any) => match.id);
 
         const content = await ContentModel.find({
-            _id: { $in: matchedIds }
+            _id: { $in: matchedIds },
+            userId
         }).populate("userId", "username").populate("tags", "name");
 
-        res.json({ content });
+        // Mongo's $in does not preserve the order of the ids, so a plain find
+        // replaced Pinecone's ranked order with natural/insertion order. Rebuild
+        // the list in the exact order Pinecone returned.
+        const byId = new Map(content.map((doc) => [String(doc._id), doc]));
+        const ordered = matchedIds
+            .map((id: string) => byId.get(String(id)))
+            .filter(Boolean);
+
+        res.json({ content: ordered });
     } catch (error) {
         res.status(500).json({ message: "Semantic search failed" });
     }
