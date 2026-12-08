@@ -290,10 +290,11 @@ app.get("/api/v1/content/search", userMiddleware, asyncHandler(async (req: Reque
         const queryEmbedding = Array.from(output.data) as number[];
 
         // Query Pinecone for top 5 matches. Drop weak matches instead of
-        // padding the list: with fewer notes than topK, every query would
-        // otherwise "match" the whole brain.
+        // padding the list, but keep the floor low: MiniLM scores are usually
+        // 0.2-0.5, and a real note ("job" -> "job prep agent tutorial", 0.275)
+        // was being cut off by a 0.3 cutoff while unrelated notes scored 0.14.
         const searchResults = await querySimilarVectors(queryEmbedding, userId, 5);
-        const SEMANTIC_SCORE_FLOOR = 0.3;
+        const SEMANTIC_SCORE_FLOOR = 0.15;
 
         const matchedIds = (searchResults.matches ?? [])
             .filter((match: any) => (match.score ?? 0) >= SEMANTIC_SCORE_FLOOR)
