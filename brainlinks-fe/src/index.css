@@ -19,4 +19,26 @@ html {
   font-family: var(--font-sans);
 }
 
+@keyframes search-dot {
+  0%, 80%, 100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  40% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+.search-dot {
+  animation: search-dot 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-dot {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
 

@@ -8,20 +8,50 @@ interface SearchResult {
     type: string;
 }
 
+const SearchGlyph = () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className="size-4 text-slate-400">
+        <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+    </svg>
+);
+
+const LoadingDots = () => (
+    <span className="flex items-center gap-1" role="status" aria-label="Searching">
+        {[0, 150, 300].map((delay) => (
+            <span
+                key={delay}
+                className="search-dot h-1.5 w-1.5 rounded-full bg-purple-600"
+                style={{ animationDelay: `${delay}ms` }}
+            />
+        ))}
+    </span>
+);
+
 export function SearchBar({ onOpenChat, onSelectResult }: { onOpenChat: (query: string) => void, onSelectResult?: (id: string) => void }) {
     const [query, setQuery] = useState("");
     const [results, setResults] = useState<SearchResult[]>([]);
     const [isOpen, setIsOpen] = useState(false);
+    const [isSearching, setIsSearching] = useState(false);
 
     useEffect(() => {
         const controller = new AbortController();
+        let cancelled = false;
+
+        if (query.length < 3) {
+            setResults([]);
+            setIsOpen(false);
+            setIsSearching(false);
+            return () => {
+                cancelled = true;
+                controller.abort();
+            };
+        }
+
+        // The dots start as soon as the query changes (before the debounce)
+        // and stay up through the debounce and both search requests.
+        setIsSearching(true);
+        setIsOpen(false);
 
         const fetchResults = async () => {
-            if (query.length < 3) {
-                setResults([]);
-                setIsOpen(false);
-                return;
-            }
             try {
                 const headers = { "Authorization": localStorage.getItem("token") };
                 const options = { headers, signal: controller.signal };
@@ -29,32 +59,48 @@ export function SearchBar({ onOpenChat, onSelectResult }: { onOpenChat: (query: 
                 // Semantic search first
                 let matched: SearchResult[] = [];
                 try {
-                    const res = await axios.get(`${BACKEND_URL}/api/v1/content/search?q=${query}`, options);
+                    const res = await axios.get(`${BACKEND_URL}/api/v1/content/search`, {
+                        ...options,
+                        params: { q: query },
+                    });
                     matched = res.data?.content || [];
                 } catch (e) {
-                    if (axios.isCancel(e)) return;// superseded by a newer query
+                    if (axios.isCancel(e) || cancelled) return;// superseded by a newer query
                 }
+
+                if (cancelled) return;
 
                 // Fallback: title substring search if semantic returned nothing
                 if (matched.length === 0) {
                     try {
-                        const res = await axios.get(`${BACKEND_URL}/api/v1/content/title?searchValue=${query}`, options);
+                        const res = await axios.get(`${BACKEND_URL}/api/v1/content/title`, {
+                            ...options,
+                            params: { searchValue: query },
+                        });
                         matched = res.data?.content || [];
                     } catch (e) {
-                        if (axios.isCancel(e)) return;
+                        if (axios.isCancel(e) || cancelled) return;
                     }
                 }
 
+                if (cancelled) return;
+
+                // Hide the dots in the same render that opens the dropdown.
+                setIsSearching(false);
                 setResults(matched);
                 setIsOpen(true);
             } catch (e) {
-                if (axios.isCancel(e)) return;
+                if (axios.isCancel(e) || cancelled) return;
                 console.error("Search failed");
+                setIsSearching(false);
+                setResults([]);
+                setIsOpen(true);
             }
         };
 
         const timeoutId = setTimeout(fetchResults, 400); // Debounce
         return () => {
+            cancelled = true;
             clearTimeout(timeoutId);
             // Abort any in-flight search the moment the query changes or the
             // component unmounts, so a stale response can never overwrite the
@@ -65,16 +111,32 @@ export function SearchBar({ onOpenChat, onSelectResult }: { onOpenChat: (query: 
 
     return (
         <div className="relative w-full max-w-lg">
-            <input 
-                type="text" 
-                placeholder="Ask your brain..." 
-                className="w-full px-4 py-2 border rounded-md"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onBlur={() => setTimeout(() => setIsOpen(false), 200)}
-                onFocus={() => { if(results.length > 0) setIsOpen(true) }}
-            />
-            
+            <div className="relative">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center">
+                    {isSearching ? <LoadingDots /> : <SearchGlyph />}
+                </span>
+                <input
+                    type="text"
+                    placeholder="Ask your brain..."
+                    className="w-full rounded-md border border-slate-200 bg-white py-2 pl-9 pr-4 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-purple-600 focus:ring-4 focus:ring-purple-600/10"
+                    value={query}
+                    onChange={(e) => {
+                        const next = e.target.value;
+                        setQuery(next);
+                        if (next.length >= 3) {
+                            // Immediate feedback, before the effect and debounce run.
+                            setIsSearching(true);
+                            setIsOpen(false);
+                        } else {
+                            setIsSearching(false);
+                        }
+                    }}
+                    onBlur={() => setTimeout(() => setIsOpen(false), 200)}
+                    onFocus={() => { if (!isSearching && results.length > 0) setIsOpen(true); }}
+                    aria-busy={isSearching}
+                />
+            </div>
+
             {isOpen && query.length >= 3 && (
                 <div className="absolute top-full mt-1 w-full bg-white border shadow-lg rounded-md z-50 overflow-hidden">
                     <div 
@@ -102,3 +164,4 @@ export function SearchBar({ onOpenChat, onSelectResult }: { onOpenChat: (query: 
         </div>
     );
 }
+
