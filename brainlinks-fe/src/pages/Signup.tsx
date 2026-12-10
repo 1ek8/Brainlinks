@@ -5,6 +5,7 @@ import { BACKEND_URL } from "../config";
 import { Button } from "../components/ui/Button";
 import { AuthLayout } from "../components/auth/AuthLayout";
 import { AuthField, PasswordField } from "../components/auth/AuthField";
+import { clearSearchCache } from "../lib/searchCache";
 
 interface SignupErrors {
     username?: string;
@@ -42,6 +43,7 @@ export function Signup() {
                 username: name,
                 password,
             });
+            clearSearchCache();
             navigate("/signin", { state: { justSignedUp: true } });
         } catch (requestError) {
             const message = axios.isAxiosError(requestError)

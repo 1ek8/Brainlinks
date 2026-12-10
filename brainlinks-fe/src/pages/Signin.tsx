@@ -5,6 +5,7 @@ import { BACKEND_URL } from "../config";
 import { Button } from "../components/ui/Button";
 import { AuthLayout } from "../components/auth/AuthLayout";
 import { AuthField, PasswordField } from "../components/auth/AuthField";
+import { clearSearchCache } from "../lib/searchCache";
 
 export function Signin() {
     const [username, setUsername] = useState("");
@@ -34,6 +35,7 @@ export function Signin() {
                 password,
             });
             localStorage.setItem("token", response.data.token);
+            clearSearchCache();
             navigate("/dashboard");
         } catch (requestError) {
             const message = axios.isAxiosError(requestError)

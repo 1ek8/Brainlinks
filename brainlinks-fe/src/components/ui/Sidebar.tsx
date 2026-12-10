@@ -3,6 +3,7 @@ import { BrainLinksIcon } from "../../icons/BrainLinksIcon";
 import { TwitterIcon } from "../../icons/TwitterIcon";
 import { YoutubeIcon } from "../../icons/YoutubeIcon";
 import { SideBarItem } from "./SidebarItem";
+import { clearSearchCache } from "../../lib/searchCache";
 
 interface SidebarProps {
     activeType: string | null;
@@ -17,6 +18,7 @@ export function Sidebar({activeType, onSelectType}: SidebarProps) {
     const navigate = useNavigate();
 
     function logout() {
+        clearSearchCache();
         localStorage.removeItem("token");
         navigate("/signin");
     }

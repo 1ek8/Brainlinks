@@ -12,6 +12,7 @@ import { ChatModal } from "../components/ui/ChatModal";
 import { ShareModal } from "../components/ui/ShareModal";
 import axios from "axios";
 import { BACKEND_URL } from "../config";
+import { invalidateSearchCache } from "../lib/searchCache";
 
 export function Dashboard() {
   const [modalOpen, setModalOpen] = useState(false);
@@ -44,6 +45,7 @@ export function Dashboard() {
           "Authorization": localStorage.getItem("token")
         }
       });
+      invalidateSearchCache();
       refresh();
     } catch (error) {
       console.error("Failed to delete content", error);
@@ -57,7 +59,7 @@ export function Dashboard() {
       <div className='p-3 ml-60 min-h-screen bg-gray-100'>
         {/* Keyed by editing id so each open remounts the modal with a clean
             slate — refs can never leak content from a previous open. */}
-        <CreateContentModal key={editing?._id ?? "new"} open={modalOpen} onClose={() => { setModalOpen(false); setEditing(null); }} onAdded={refresh} initial={editing} />
+        <CreateContentModal key={editing?._id ?? "new"} open={modalOpen} onClose={() => { setModalOpen(false); setEditing(null); }} onAdded={() => { invalidateSearchCache(); refresh(); }} initial={editing} />
 
         {chatQuery && (
                     <ChatModal query={chatQuery} onClose={() => setChatQuery(null)} />

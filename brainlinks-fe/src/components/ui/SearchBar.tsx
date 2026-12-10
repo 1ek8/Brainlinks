@@ -1,12 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { BACKEND_URL } from "../../config";
-
-interface SearchResult {
-    _id: string;
-    title: string;
-    type: string;
-}
+import { getCachedSearch, setCachedSearch, type SearchResult } from "../../lib/searchCache";
 
 const SearchGlyph = () => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className="size-4 text-slate-400">
@@ -40,6 +35,18 @@ export function SearchBar({ onOpenChat, onSelectResult }: { onOpenChat: (query: 
             setResults([]);
             setIsOpen(false);
             setIsSearching(false);
+            return () => {
+                cancelled = true;
+                controller.abort();
+            };
+        }
+
+        // A cached query renders instantly: no debounce, no dots, no request.
+        const cached = getCachedSearch(query);
+        if (cached !== undefined) {
+            setIsSearching(false);
+            setResults(cached);
+            setIsOpen(true);
             return () => {
                 cancelled = true;
                 controller.abort();
@@ -85,6 +92,10 @@ export function SearchBar({ onOpenChat, onSelectResult }: { onOpenChat: (query: 
 
                 if (cancelled) return;
 
+                // Cache successful results, including an empty list, so
+                // repeating the same query is instant.
+                setCachedSearch(query, matched);
+
                 // Hide the dots in the same render that opens the dropdown.
                 setIsSearching(false);
                 setResults(matched);
@@ -124,9 +135,19 @@ export function SearchBar({ onOpenChat, onSelectResult }: { onOpenChat: (query: 
                         const next = e.target.value;
                         setQuery(next);
                         if (next.length >= 3) {
-                            // Immediate feedback, before the effect and debounce run.
-                            setIsSearching(true);
-                            setIsOpen(false);
+                            const cached = getCachedSearch(next);
+                            if (cached !== undefined) {
+                                // Render the cached list immediately; the
+                                // effect will see the same hit and skip the
+                                // debounce entirely.
+                                setResults(cached);
+                                setIsSearching(false);
+                                setIsOpen(true);
+                            } else {
+                                // Immediate feedback, before the effect and debounce run.
+                                setIsSearching(true);
+                                setIsOpen(false);
+                            }
                         } else {
                             setIsSearching(false);
                         }
