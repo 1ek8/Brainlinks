@@ -44,20 +44,44 @@ export const CHAT_MODELS = USING_OPENCODE_GO
     ];
 
 let embeddingPipeline: any = null;
+let embeddingPipelinePromise: Promise<any> | null = null;
+let embeddingLoadMs: number | null = null;
+let embeddingLoadedAt: number | null = null;
 
 export const initEmbeddingModel = async () => {
-  if (!embeddingPipeline) {
+  if (embeddingPipeline) return embeddingPipeline;
+
+  // Collapse concurrent cold requests onto one load. Without this, two searches
+  // arriving while the model is still loading can each start their own pipeline
+  // and double the memory/CPU cost.
+  if (!embeddingPipelinePromise) {
     console.log("Loading local embedding model (Xenova/all-MiniLM-L6-v2)...");
-    try {
-      embeddingPipeline = await pipeline(
-        "feature-extraction",
-        "Xenova/all-MiniLM-L6-v2"
-      );
-      console.log("✅ Local embedding model loaded (384-dimensional)");
-    } catch (error) {
-      console.error("❌ Failed to load embedding model:", error);
-      throw error;
-    }
+    const startedAt = Date.now();
+    embeddingPipelinePromise = pipeline(
+      "feature-extraction",
+      "Xenova/all-MiniLM-L6-v2"
+    )
+      .then((loaded) => {
+        embeddingPipeline = loaded;
+        embeddingLoadMs = Date.now() - startedAt;
+        embeddingLoadedAt = Date.now();
+        console.log(
+          `✅ Local embedding model loaded in ${embeddingLoadMs}ms (384-dimensional)`
+        );
+        return loaded;
+      })
+      .catch((error) => {
+        embeddingPipelinePromise = null;
+        console.error("❌ Failed to load embedding model:", error);
+        throw error;
+      });
   }
-  return embeddingPipeline;
+
+  return embeddingPipelinePromise;
 };
+
+export const getEmbeddingModelInfo = () => ({
+  loaded: Boolean(embeddingPipeline),
+  loadMs: embeddingLoadMs,
+  loadedAt: embeddingLoadedAt,
+});

@@ -7,7 +7,7 @@ import dotenv from "dotenv";
 import { JWT_PASSWORD, PORT } from "./config.js"
 import { hashgen } from "./hashgen.js"
 import { z } from "zod"
-import { initEmbeddingModel, llmClient, CHAT_MODELS, USING_OPENCODE_GO } from "./services/embeddings.js";
+import { initEmbeddingModel, getEmbeddingModelInfo, llmClient, CHAT_MODELS, USING_OPENCODE_GO } from "./services/embeddings.js";
 import { querySimilarVectors, deleteFromPinecone } from "./config/pinecone.js";
 import { processAndEmbedContent } from "./services/contentProcessor.js";
 import { asyncHandler, errorHandler, notFound } from "./asyncHandler.js";
@@ -141,6 +141,25 @@ app.use(express.json())
 app.use(cors({
     origin: FRONTEND_URL === "*" ? "*" : FRONTEND_URL.split(","),
     credentials: true
+}));
+
+// Instance-level request counter for cold/warm analysis. Cloud Run does not
+// expose "is this a cold instance" to the app, but the first request handled by
+// a process is the cold one, and the age of the process tells us how long it
+// has been alive.
+const PROCESS_STARTED_AT = Date.now();
+let instanceRequestCount = 0;
+
+app.use((req: Request, _res: Response, next) => {
+    //@ts-ignore
+    req.instanceRequestNo = ++instanceRequestCount;
+    next();
+});
+
+console.log(JSON.stringify({
+    event: "instance_start",
+    startedAt: new Date(PROCESS_STARTED_AT).toISOString(),
+    pid: process.pid,
 }));
 
 app.get("/", (req: Request, res: Response) => {
@@ -284,26 +303,42 @@ app.get("/api/v1/content/search", userMiddleware, asyncHandler(async (req: Reque
         return;
     }
 
+    const requestStartedAt = Date.now();
+    const timings = { model: 0, embed: 0, pinecone: 0, mongo: 0 };
+
     try {
+        const modelStartedAt = Date.now();
         const getEmbedding = await initEmbeddingModel();
+        timings.model = Date.now() - modelStartedAt;
+        const modelInfo = getEmbeddingModelInfo();
+        // The pipeline was loaded during this request (it did not exist before).
+        const modelCold = modelInfo.loadedAt !== null && modelInfo.loadedAt >= requestStartedAt;
+
+        const embedStartedAt = Date.now();
         const output = await getEmbedding(query, { pooling: 'mean', normalize: true });
+        timings.embed = Date.now() - embedStartedAt;
         const queryEmbedding = Array.from(output.data) as number[];
 
         // Query Pinecone for top 5 matches. Drop weak matches instead of
         // padding the list, but keep the floor low: MiniLM scores are usually
         // 0.2-0.5, and a real note ("job" -> "job prep agent tutorial", 0.275)
         // was being cut off by a 0.3 cutoff while unrelated notes scored 0.14.
+        const pineconeStartedAt = Date.now();
         const searchResults = await querySimilarVectors(queryEmbedding, userId, 5);
+        timings.pinecone = Date.now() - pineconeStartedAt;
         const SEMANTIC_SCORE_FLOOR = 0.15;
 
-        const matchedIds = (searchResults.matches ?? [])
+        const matches = searchResults.matches ?? [];
+        const matchedIds = matches
             .filter((match: any) => (match.score ?? 0) >= SEMANTIC_SCORE_FLOOR)
             .map((match: any) => match.id);
 
+        const mongoStartedAt = Date.now();
         const content = await ContentModel.find({
             _id: { $in: matchedIds },
             userId
         }).populate("userId", "username").populate("tags", "name");
+        timings.mongo = Date.now() - mongoStartedAt;
 
         // Mongo's $in does not preserve the order of the ids, so a plain find
         // replaced Pinecone's ranked order with natural/insertion order. Rebuild
@@ -313,13 +348,46 @@ app.get("/api/v1/content/search", userMiddleware, asyncHandler(async (req: Reque
             .map((id: string) => byId.get(String(id)))
             .filter(Boolean);
 
+        const totalMs = Date.now() - requestStartedAt;
+        const instanceRequestNo = (req as any).instanceRequestNo;
+        console.log(JSON.stringify({
+            event: "search_timing",
+            instanceRequestNo,
+            instanceAgeMs: requestStartedAt - PROCESS_STARTED_AT,
+            cold: instanceRequestNo === 1,
+            modelCold,
+            modelLoadMs: modelInfo.loadMs,
+            queryLength: query.length,
+            timings,
+            totalMs,
+            rawMatchCount: matches.length,
+            keptCount: matchedIds.length,
+            resultCount: ordered.length,
+            topScore: matches[0]?.score ?? null,
+        }));
+
+        res.set("Server-Timing", `model;dur=${timings.model},embed;dur=${timings.embed},pinecone;dur=${timings.pinecone},mongo;dur=${timings.mongo}`);
         res.json({ content: ordered });
     } catch (error) {
+        const totalMs = Date.now() - requestStartedAt;
+        const instanceRequestNo = (req as any).instanceRequestNo;
+        console.log(JSON.stringify({
+            event: "search_timing",
+            error: true,
+            instanceRequestNo,
+            instanceAgeMs: requestStartedAt - PROCESS_STARTED_AT,
+            cold: instanceRequestNo === 1,
+            queryLength: query.length,
+            timings,
+            totalMs,
+            message: error instanceof Error ? error.message : String(error),
+        }));
         res.status(500).json({ message: "Semantic search failed" });
     }
 }));
 
 app.get("/api/v1/content/title", userMiddleware, asyncHandler(async (req: Request, res: Response) => {
+    const requestStartedAt = Date.now();
     //@ts-ignore
     const userId = req.userId;
     const searchValue = req.query.searchValue as string;
@@ -339,6 +407,20 @@ app.get("/api/v1/content/title", userMiddleware, asyncHandler(async (req: Reques
             $options: "i" // case-insensitive substring match on the title
         }
     }).populate("userId", "username").populate("tags", "name")
+
+    const durationMs = Date.now() - requestStartedAt;
+    const instanceRequestNo = (req as any).instanceRequestNo;
+    console.log(JSON.stringify({
+        event: "title_search_timing",
+        instanceRequestNo,
+        instanceAgeMs: requestStartedAt - PROCESS_STARTED_AT,
+        cold: instanceRequestNo === 1,
+        queryLength: searchValue.length,
+        durationMs,
+        resultCount: content.length,
+    }));
+
+    res.set("Server-Timing", `mongo;dur=${durationMs}`);
     res.json({content})
 }))
 
